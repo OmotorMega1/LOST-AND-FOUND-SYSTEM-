@@ -24,6 +24,7 @@ function AppRouter() {
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/try-on" element={<TryOnPage />} />
       <Route path="/pricing" element={<PricingPage />} />
+      <Route path="/demo/dashboard" element={<DashboardPage />} />
       <Route
         path="/dashboard"
         element={

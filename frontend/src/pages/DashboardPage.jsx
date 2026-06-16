@@ -38,9 +38,10 @@ export default function DashboardPage() {
     const run = async () => {
       setLoading(true);
       try {
+        const params = user ? { mine: true } : {};
         const [statsRes, garmentsRes] = await Promise.all([
           apiClient.get("/dashboard/stats"),
-          apiClient.get("/garments", { params: { mine: true } }),
+          apiClient.get("/garments", { params }),
         ]);
         if (cancelled) return;
         setStats(statsRes.data);
@@ -55,7 +56,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [refreshTick]);
+  }, [refreshTick, user]);
 
   const refresh = () => setRefreshTick((t) => t + 1);
 
@@ -175,10 +176,10 @@ const OverviewPanel = ({ stats, loading }) => {
       hint: "Last 7 days",
     },
     {
-      label: "Waitlist signups",
-      value: stats?.waitlist_total ?? 0,
+      label: "Total users",
+      value: stats?.total_users ?? 0,
       icon: Users,
-      hint: "Total",
+      hint: "Signed up",
     },
   ];
 
