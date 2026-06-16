@@ -28,6 +28,13 @@ export const Navbar = () => {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // At top: over dark hero → light text. Scrolled: glass + dark text.
+  const linkText = scrolled ? "text-[#1A1A2E]" : "text-[#FAF7F2]";
+  const ctaClasses = scrolled
+    ? "bg-[#1A1A2E] text-[#FAF7F2] hover:bg-[#C8852A]"
+    : "bg-[#C8852A] text-[#1A1A2E] hover:bg-[#FAF7F2]";
+  const mobileBtnColor = scrolled ? "text-[#1A1A2E]" : "text-[#FAF7F2]";
+
   return (
     <header
       data-testid="site-navbar"
@@ -47,7 +54,7 @@ export const Navbar = () => {
           className="flex items-center"
           data-testid="navbar-logo-link"
         >
-          <Logo />
+          <Logo light={!scrolled} />
         </a>
 
         <nav className="hidden md:flex items-center gap-10">
@@ -59,7 +66,7 @@ export const Navbar = () => {
                 e.preventDefault();
                 handleClick(link.href);
               }}
-              className="text-sm font-medium text-[#1A1A2E] hover:text-[#C8852A] transition-colors duration-200 relative group"
+              className={`text-sm font-medium ${linkText} hover:text-[#C8852A] transition-colors duration-200 relative group`}
               data-testid={`nav-link-${link.href.replace("#", "")}`}
             >
               {link.label}
@@ -71,7 +78,7 @@ export const Navbar = () => {
         <div className="flex items-center gap-3">
           <button
             onClick={openModal}
-            className="hidden md:inline-flex items-center gap-2 bg-[#1A1A2E] text-[#FAF7F2] hover:bg-[#C8852A] transition-colors duration-300 px-6 py-3 text-sm font-medium tracking-wide"
+            className={`hidden md:inline-flex items-center gap-2 ${ctaClasses} transition-colors duration-300 px-6 py-3 text-sm font-medium tracking-wide`}
             data-testid="navbar-try-free-button"
           >
             Try it free
@@ -79,7 +86,7 @@ export const Navbar = () => {
           </button>
 
           <button
-            className="md:hidden text-[#1A1A2E]"
+            className={`md:hidden ${mobileBtnColor}`}
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle menu"
             data-testid="navbar-mobile-toggle"
