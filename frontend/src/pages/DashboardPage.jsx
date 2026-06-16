@@ -250,7 +250,10 @@ const OverviewPanel = ({ stats, loading }) => {
                 {c.hint}
               </div>
               {c.progress !== null && c.progress !== undefined && !loading && (
-                <div className="mt-4 h-1 w-full bg-[#FAF7F2]/15 overflow-hidden">
+                <div
+                  className="mt-4 h-1 w-full bg-[#FAF7F2]/15 overflow-hidden"
+                  data-testid="dashboard-quota-progress"
+                >
                   <div
                     className="h-full bg-[#C8852A] transition-all duration-500"
                     style={{ width: `${c.progress}%` }}
