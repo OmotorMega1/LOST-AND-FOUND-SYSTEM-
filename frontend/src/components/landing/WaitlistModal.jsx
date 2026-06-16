@@ -54,10 +54,16 @@ export const WaitlistModal = () => {
       setSuccess(true);
       setMessage(res.data.message || "You're on the list.");
     } catch (err) {
-      const detail =
-        err?.response?.data?.detail ||
-        "Something went wrong. Please try again.";
-      setError(typeof detail === "string" ? detail : "Please try again.");
+      const data = err?.response?.data;
+      let detail = data?.detail;
+      if (Array.isArray(detail)) {
+        detail = detail[0]?.msg || "Please enter a valid email address.";
+      }
+      setError(
+        typeof detail === "string"
+          ? detail
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
