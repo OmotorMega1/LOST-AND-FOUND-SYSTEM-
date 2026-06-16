@@ -550,24 +550,33 @@ const ProcessingStep = ({ processingStep, photo, garment }) => (
 );
 
 /* ============== STEP 4: RESULT ============== */
-const ResultStep = ({ result, photo, onDownload, onShare, onRestart }) => (
+const ResultStep = ({ result, photo, onDownload, onShare, onRestart }) => {
+  // Build a garment-like object for the fallback visual
+  const fallbackGarment = {
+    name: result.garment_name,
+    style_tag: result.garment_name?.split(" ").slice(-1)[0] || "Look",
+    pattern: "ankara",
+    bg_color: "#C8852A",
+  };
+
+  return (
   <div
     className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start hero-fade-up"
     data-testid="tryon-step-result"
   >
     <div className="lg:col-span-7">
-      <div className="relative aspect-[4/5] bg-[#1A1A2E] overflow-hidden border border-[#C8852A]/30">
+      <div
+        className="relative aspect-[4/5] bg-[#1A1A2E] overflow-hidden border border-[#C8852A]/30"
+        data-testid="tryon-result-image"
+      >
         {result.result_image ? (
           <img
             src={result.result_image}
             alt={result.garment_name}
             className="w-full h-full object-cover"
-            data-testid="tryon-result-image"
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-[#FAF7F2]/60">
-            <ImageIcon size={32} />
-          </div>
+          <GarmentVisual garment={fallbackGarment} className="w-full h-full" />
         )}
         <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 bg-[#FAF7F2]/95 px-3 py-1.5 text-[10px] uppercase tracking-[0.2em] font-semibold text-[#1A1A2E]">
           <Sparkles size={11} className="text-[#C8852A]" />
@@ -636,4 +645,5 @@ const ResultStep = ({ result, photo, onDownload, onShare, onRestart }) => (
       )}
     </div>
   </div>
-);
+  );
+};
