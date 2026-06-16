@@ -1,0 +1,121 @@
+{
+  "project_name": "StellarStyle AI Landing Page",
+  "theme": "Light with Dark contrasting sections",
+  "archetype": "Archetype 5 (Luxury)",
+  "design_rationale": "Premium African luxury feel. Elevating the virtual try-on experience from a 'tech tool' to a 'high-fashion boutique'. High contrast, editorial typography, and cultural textures provide an emotional connection. The design embraces negative space and optical alignment.",
+  "colors": {
+    "primary_gold": "#C8852A",
+    "dark_navy": "#1A1A2E",
+    "accent_red": "#E84545",
+    "background_ivory": "#FAF7F2",
+    "text_dark": "#0A0A14",
+    "text_light": "#FAF7F2"
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Playfair Display, serif",
+      "body": "Inter, sans-serif"
+    },
+    "hierarchy": {
+      "h1": "text-5xl md:text-6xl tracking-tighter font-black",
+      "h2": "text-3xl md:text-4xl tracking-tight font-bold",
+      "h3": "text-xl md:text-2xl font-semibold",
+      "body": "text-base leading-relaxed",
+      "eyebrow": "text-xs md:text-sm uppercase tracking-[0.2em] font-medium text-[#C8852A]"
+    },
+    "accents": "Use italicized Playfair Display for specific words (like 'own it') to create editorial tension."
+  },
+  "spacing_and_layout": {
+    "container_padding": "Generous spacing. Use py-24 or py-32 for main sections.",
+    "card_padding": "Internal padding of p-8 or p-12 to prevent text collision.",
+    "alignment": "Prioritize optical alignment. Left-align text blocks. Never center everything by default."
+  },
+  "surfaces_and_effects": {
+    "navbar": "Glassmorphism: backdrop-blur-xl bg-[#FAF7F2]/80 border-b border-[#1A1A2E]/10. Must be sticky top-0 z-50.",
+    "cards_dark": "Solid #1A1A2E background with 1px border of #C8852A/20.",
+    "cards_light": "Solid #FAF7F2 background with subtle shadow-xl and 1px border of black/5.",
+    "patterns": "Subtle SVG geometric patterns (Ankara/Kente style) as absolute positioned backgrounds with opacity-5 or opacity-10 to add texture without overwhelming content."
+  },
+  "sections": [
+    {
+      "name": "Navbar",
+      "layout": "Flexbox, space-between. Logo left, Links center (hidden on mobile, visible md+), CTA right.",
+      "interactions": "Sticky nav with smooth scroll. Hover states on links: text-[#C8852A]."
+    },
+    {
+      "name": "Hero",
+      "layout": "Asymmetrical 2-column grid. Left: Content (Eyebrow, H1, Subtext, CTAs, Stats). Right: Mock try-on UI Card.",
+      "details": {
+        "h1_highlight": "Wrap 'own it' in an italic span with text-[#C8852A].",
+        "mock_ui_card": "A high-end card simulating the app. Use the primary image (African woman in yellow background) as the model. Add absolute positioned UI elements like garment selector tabs (Ankara, Aso Ebi, Kente) styled as Neumorphic or Crystal Glass pills."
+      }
+    },
+    {
+      "name": "Fashion Modes",
+      "layout": "Grid cols-1 md:cols-3 gap-8. Entire section has bg-[#1A1A2E] text-[#FAF7F2] py-32.",
+      "details": "Cards for 'African Fashion', 'Global Fashion', and 'CultureBlend Mode™' (highlighted with gold border/accent)."
+    },
+    {
+      "name": "How it works",
+      "layout": "4-step process. Use a horizontal connecting line (hidden on mobile) or a bento-style staggered grid.",
+      "details": "Steps: 1. Upload photo, 2. Choose outfit, 3. AI processes, 4. See yourself styled. Use Lucide icons for each."
+    },
+    {
+      "name": "Style Showcase",
+      "layout": "3 large visual cards (Ankara Power, Kente Royalty, CultureBlend). Grid cols-1 md:cols-3 gap-6.",
+      "details": "Cards must have background images with heavy gradient overlays (bg-gradient-to-t from-black/80 to-transparent) so the white text pops at the bottom."
+    },
+    {
+      "name": "CTA Section",
+      "layout": "Centered layout with maximum negative space. py-32.",
+      "details": "Text: 'Your style, seen clearly.' Buttons centered."
+    },
+    {
+      "name": "Footer",
+      "layout": "Minimalist. Massive spacing py-20. bg-[#1A1A2E] text-[#FAF7F2].",
+      "details": "Logo + tagline."
+    }
+  ],
+  "components": {
+    "buttons": {
+      "primary": "bg-[#C8852A] text-white hover:bg-[#A66E22] transition-colors rounded-none px-8 py-4 font-medium",
+      "secondary": "border border-[#1A1A2E] text-[#1A1A2E] hover:bg-[#1A1A2E] hover:text-white transition-colors rounded-none px-8 py-4 font-medium"
+    },
+    "modal": {
+      "type": "Waitlist email capture",
+      "trigger": "All 'Try it free' CTAs",
+      "styling": "Use Shadcn Dialog. Customize to have #FAF7F2 background, sharp corners (rounded-none), and a Playfair Display heading."
+    }
+  },
+  "media": {
+    "hero_mock_tryon": {
+      "url": "https://images.unsplash.com/photo-1696962678565-bee84e6b9cb6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzB8MHwxfHNlYXJjaHwzfHxhZnJpY2FuJTIwZmFzaGlvbiUyMHdvbWFufGVufDB8fHx8MTc4MTU5MDkwM3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "African woman in vibrant green pattern dress against yellow wall",
+      "usage": "Use inside the Hero mock try-on UI card on the right side."
+    },
+    "showcase_ankara": {
+      "url": "https://images.unsplash.com/photo-1713845784497-fe3d7ed176d8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwzfHxhZnJpY2FuJTIwZmFzaGlvbiUyMG1vZGVsfGVufDB8fHx8MTc4MTU5MDkwM3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "African model with afro and large earrings",
+      "usage": "Background image for 'Ankara Power' card in Style Showcase."
+    },
+    "showcase_kente": {
+      "url": "https://images.unsplash.com/photo-1660695828374-4ff51ac9df5d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwyfHxrZW50ZSUyMGZhYnJpYyUyMHBhdHRlcm58ZW58MHx8fHwxNzgxNTkwOTAzfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Kente fabric pattern",
+      "usage": "Background image for 'Kente Royalty' card in Style Showcase."
+    },
+    "showcase_cultureblend": {
+      "url": "https://images.unsplash.com/photo-1612659513025-fe37f67574d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxhZnJpY2FuJTIwZmFzaGlvbiUyMG1vZGVsfGVufDB8fHx8MTc4MTU5MDkwM3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "African woman with gold crown",
+      "usage": "Background image for 'CultureBlend' card in Style Showcase."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the color hex codes provided.",
+    "Add 'Playfair Display' and 'Inter' to the project via Google Fonts.",
+    "Use framer-motion for subtle hover states (-translate-y-1) and scroll fade-ins.",
+    "Do NOT use standard rounded corners. Use rounded-none or very slight rounded-sm for a sharp, editorial, luxury look.",
+    "Ensure all interactive elements (buttons, inputs, modal triggers) have 'data-testid' attributes (e.g., data-testid='hero-cta-button', data-testid='waitlist-email-input').",
+    "Use raw HTML/Tailwind for the unique layout sections to preserve the luxury bento/asymmetrical grid, but use Shadcn Dialog for the Waitlist Modal.",
+    "For the geometric patterns, you can generate simple inline SVGs in React or use CSS repeating-linear-gradient with low opacity as a texture overlay."
+  ]
+}
