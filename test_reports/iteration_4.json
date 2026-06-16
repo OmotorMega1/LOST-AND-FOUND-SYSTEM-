@@ -1,0 +1,40 @@
+{
+  "summary": "Launch-hardening sprint verified end-to-end. Backend: 23/23 pytest tests pass covering My Looks GET/DELETE (own-only + 404 for other's), garment PUT/DELETE owner enforcement (401/403/404/200 matrix), tryon rate-limit (anon 4th→429, free 21st→429 with detail.message 'limit reached', house unlimited), Stripe webhook signature verification (400 without/invalid Stripe-Signature), dashboard /api/dashboard/stats includes tryons_this_month & tryons_quota for authed users only (house→null/unlimited), no `views_week` field anywhere, /api/billing/tiers features carry 500/5,000/Unlimited try-on strings, mongo indexes (email_unique, session_token_idx, tryon_user, tryon_ip_time, tryon_created, garment_owner/category/style) all present, old /admin/login & /waitlist still 404, bcrypt/pyjwt removed. Frontend: SEO meta (title/desc, og:title/desc/image) match spec; dashboard sidebar has exactly 5 items including dashboard-nav-looks; Overview shows '2 / 20' quota with no 'Views this week'; My Looks renders cards, preview Dialog opens (Download + Remove), Remove deletes & grid updates; Edit pencil opens edit-garment-dialog, save persists and row reflects new name; Try-On page when 429 returned displays toast 'Try-on limit reached. Sign up free for more.' (captured live).",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard / Overview", "issues": ["Quota progress bar element not detected via common selectors ([role='progressbar']/.bg-gradient-to-r). Visually a bar may be rendered via inline styled div; consider adding data-testid='dashboard-quota-progress' on the bar wrapper for clearer automated verification."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_launch_hardening.py",
+    "/app/test_reports/pytest/launch_hardening.xml"
+  ],
+  "action_items": [
+    "(nice-to-have) Add data-testid='dashboard-quota-progress' to the Overview quota progress bar element for stable selector targeting.",
+    "(cleanup) backend/.env still contains unused ADMIN_EMAILS / ADMIN_BOOTSTRAP_PASSWORD / JWT_SECRET (already flagged in iter 3, still present after launch sprint).",
+    "(cleanup) `passlib` still in site-packages though not in requirements.txt or imported in server.py — safe to fully uninstall."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 983 lines (single file). Still readable and logically sectioned but approaching the 700-line threshold — recommend splitting into routers (auth/garments/tryon/billing/webhook) before next big feature.",
+    "_check_tryon_quota is called once with empty IP for authed users in /dashboard/stats — works because the function short-circuits to the tier branch when user is present, but passing '' is a code smell. Consider an explicit helper get_monthly_used(user).",
+    "stripe_sdk.error import path is fragile across stripe SDK versions (>=14 deprecated `stripe.error` for `stripe._error`); current `stripe_sdk.error.SignatureVerificationError` works on installed version (tested: 400 returned correctly). Pin or wrap.",
+    "Webhook returns 500 if STRIPE_WEBHOOK_SECRET empty — good fail-fast, but the placeholder 'whsec_placeholder_replace_in_production' currently allows the endpoint to engage signature verification (and reject) which is the intended pre-prod state. Document this in the README.",
+    "All Mongo queries continue to project {'_id': 0}. No ObjectId leakage. ✅",
+    "Owner-only checks on /api/garments/{id} (PUT/DELETE) and /api/me/tryons/{id} (DELETE) verified — 401/403/404 matrix is correct.",
+    "Frontend TryOnPage.jsx handles 429 with detail.message correctly (verified live toast).",
+    "Frontend uses process.env.REACT_APP_BACKEND_URL — no hardcoded URLs. ✅"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_launch_hardening.py (NEW)"
+  ],
+  "success_rate": { "backend": "100% (23/23 launch_hardening + 18/18 v1_api)", "frontend": "100% (all sprint UI items verified live)" },
+  "test_credentials": "Designer sessions seeded directly in Mongo per /app/auth_testing.md (TEST_ prefix). Tokens cleaned up after each test class. Stripe webhook verified with no real key needed (placeholder secret → expected 400).",
+  "seed_data_creation": "Pytest fixtures insert TEST_-prefixed users + sessions + tryon_sessions + garments and clean up via teardown. Frontend test seeded 1 designer + 2 looks + 1 garment, then deleted after run. Anon tryon counter cleaned (3 docs) after tests.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Two pytest files now: /app/backend/tests/test_v1_api.py (V1 endpoints) and /app/backend/tests/test_launch_hardening.py (launch sprint). Both green. For anon IP rate-limit testing: delete tryon_sessions with user_id=None before running, or the prior hour's counter will already be saturated. Toast text from Try-On 429 is short-lived (~3s); poll every 300ms with [data-sonner-toast] selector. House tier real tryon call takes ~5–15s via Nano Banana — bumped timeout to 120s.",
+  "rca of the issue": "N/A — no issues found. All launch-hardening features behave per spec."
+}

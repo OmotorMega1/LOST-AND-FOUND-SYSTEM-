@@ -1,7 +1,8 @@
 """
-StellarStyle AI — V1 Backend
-Integrations: Emergent Google Auth (designers), Stripe subscriptions,
-Gemini Nano Banana virtual try-on. (Waitlist + admin removed — V1 ships direct.)
+StellarStyle AI — V1 Backend (launch-hardened)
+Integrations: Emergent Google Auth, Stripe (subscriptions + verified webhooks),
+Gemini Nano Banana virtual try-on. Rate limiting, monthly quotas, garment CRUD,
+My Looks endpoint, indexed Mongo.
 """
 import os
 import base64
@@ -12,6 +13,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, Literal
 
 import httpx
+import stripe as stripe_sdk
 from dotenv import load_dotenv
 from fastapi import (
     FastAPI,
@@ -28,7 +30,8 @@ from fastapi import (
 )
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from pymongo import ASCENDING, DESCENDING
+from pydantic import BaseModel, Field, ConfigDict
 
 from emergentintegrations.payments.stripe.checkout import (
     StripeCheckout,
@@ -48,13 +51,19 @@ db = client[os.environ["DB_NAME"]]
 
 EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
+# Configure stripe SDK once for direct calls (signature verification, session retrieve)
+if STRIPE_API_KEY:
+    stripe_sdk.api_key = STRIPE_API_KEY
+
+# Tiers (server-defined; client may NEVER override price)
 SUBSCRIPTION_TIERS = {
     "studio": {
         "name": "Studio",
         "price": 29.00,
         "currency": "usd",
-        "features": ["50 garment uploads", "1,000 try-ons / month", "Email support"],
+        "features": ["50 garment uploads", "500 try-ons / month", "Email support"],
     },
     "atelier": {
         "name": "Atelier",
@@ -62,7 +71,7 @@ SUBSCRIPTION_TIERS = {
         "currency": "usd",
         "features": [
             "Unlimited garments",
-            "10,000 try-ons / month",
+            "5,000 try-ons / month",
             "Designer analytics",
             "Priority support",
         ],
@@ -73,12 +82,31 @@ SUBSCRIPTION_TIERS = {
         "currency": "usd",
         "features": [
             "Everything in Atelier",
+            "Unlimited try-ons",
             "Custom domain",
             "Priority AI processing",
             "Dedicated account manager",
         ],
     },
 }
+
+# Monthly try-on quotas (None == unlimited)
+TRYON_QUOTAS = {
+    "free": 20,
+    "studio": 500,
+    "atelier": 5000,
+    "house": None,
+}
+
+# Garment upload caps (None == unlimited)
+GARMENT_CAPS = {
+    "free": 5,
+    "studio": 50,
+    "atelier": None,
+    "house": None,
+}
+
+ANON_TRYON_PER_HOUR = 3
 
 app = FastAPI(title="StellarStyle AI API")
 api_router = APIRouter(prefix="/api")
@@ -120,6 +148,18 @@ class GarmentCreate(BaseModel):
     designer_name: Optional[str] = "Designer"
 
 
+class GarmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: Optional[str] = None
+    category: Optional[Category] = None
+    style_tag: Optional[StyleTag] = None
+    image_url: Optional[str] = None
+    pattern: Optional[str] = None
+    bg_color: Optional[str] = None
+    designer_name: Optional[str] = None
+    status: Optional[Literal["active", "draft"]] = None
+
+
 class TryOnSession(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -130,6 +170,7 @@ class TryOnSession(BaseModel):
     status: Literal["queued", "processing", "complete", "failed"] = "complete"
     error: Optional[str] = None
     user_id: Optional[str] = None
+    ip_address: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -149,6 +190,54 @@ def doc_to_dict(model: BaseModel) -> dict:
     return d
 
 
+def _get_client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _start_of_month_utc() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+async def _check_tryon_quota(
+    user: Optional[dict], ip: str
+) -> tuple[bool, Optional[str], dict]:
+    """Returns (allowed, error_message_or_none, info_dict)."""
+    if not user:
+        one_hour_ago = (
+            datetime.now(timezone.utc) - timedelta(hours=1)
+        ).isoformat()
+        used = await db.tryon_sessions.count_documents(
+            {
+                "ip_address": ip,
+                "user_id": None,
+                "created_at": {"$gte": one_hour_ago},
+            }
+        )
+        info = {"used": used, "limit": ANON_TRYON_PER_HOUR, "window": "hour"}
+        if used >= ANON_TRYON_PER_HOUR:
+            return False, "Try-on limit reached. Sign up free for more.", info
+        return True, None, info
+
+    tier = user.get("tier", "free")
+    limit = TRYON_QUOTAS.get(tier, TRYON_QUOTAS["free"])
+    if limit is None:
+        return True, None, {"used": 0, "limit": None, "window": "month"}
+
+    start = _start_of_month_utc().isoformat()
+    used = await db.tryon_sessions.count_documents(
+        {"user_id": user["user_id"], "created_at": {"$gte": start}}
+    )
+    info = {"used": used, "limit": limit, "window": "month"}
+    if used >= limit:
+        return False, "Try-on limit reached. Upgrade your plan for more.", info
+    return True, None, info
+
+
+# ======= Auth dependencies =======
 async def get_session_token(
     session_token: Optional[str] = Cookie(None),
     authorization: Optional[str] = Header(None),
@@ -293,7 +382,7 @@ async def auth_logout(
 
 
 # =====================================================
-# Routes — Garments
+# Routes — Garments (list / get / create / update / delete)
 # =====================================================
 @api_router.get("/garments")
 async def list_garments(
@@ -315,6 +404,8 @@ async def list_garments(
         if not user:
             raise HTTPException(status_code=401, detail="Login required for 'mine'")
         query["owner_user_id"] = user["user_id"]
+        # When listing 'mine', include drafts too
+        query.pop("status", None)
     items = (
         await db.garments.find(query, {"_id": 0})
         .sort("created_at", -1)
@@ -339,12 +430,12 @@ async def create_garment(
     data = payload.model_dump()
     if user:
         tier = user.get("tier", "free")
-        if tier in ("free", "studio"):
-            limit = 50 if tier == "studio" else 5
-            existing = await db.garments.count_documents(
+        cap = GARMENT_CAPS.get(tier)
+        if cap is not None:
+            existing_count = await db.garments.count_documents(
                 {"owner_user_id": user["user_id"]}
             )
-            if existing >= limit:
+            if existing_count >= cap:
                 raise HTTPException(
                     status_code=402,
                     detail=f"Garment upload limit reached for tier '{tier}'. Upgrade to add more.",
@@ -358,8 +449,39 @@ async def create_garment(
     return doc_to_dict(garment)
 
 
+@api_router.put("/garments/{garment_id}")
+async def update_garment(
+    garment_id: str,
+    payload: GarmentUpdate,
+    user: dict = Depends(require_user),
+):
+    g = await db.garments.find_one({"id": garment_id}, {"_id": 0})
+    if not g:
+        raise HTTPException(status_code=404, detail="Garment not found")
+    if g.get("owner_user_id") != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Not your garment")
+    updates = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if updates:
+        await db.garments.update_one({"id": garment_id}, {"$set": updates})
+    return await db.garments.find_one({"id": garment_id}, {"_id": 0})
+
+
+@api_router.delete("/garments/{garment_id}")
+async def delete_garment(
+    garment_id: str,
+    user: dict = Depends(require_user),
+):
+    g = await db.garments.find_one({"id": garment_id}, {"_id": 0})
+    if not g:
+        raise HTTPException(status_code=404, detail="Garment not found")
+    if g.get("owner_user_id") != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Not your garment")
+    await db.garments.delete_one({"id": garment_id})
+    return {"ok": True, "id": garment_id}
+
+
 # =====================================================
-# Routes — Try-on (Gemini Nano Banana)
+# Routes — Try-on (Gemini Nano Banana) with quotas
 # =====================================================
 TRY_ON_PROMPT = (
     "You are a virtual try-on engine. Generate a photoreal image of the person from "
@@ -414,10 +536,19 @@ async def _fetch_image_b64(url: str) -> Optional[str]:
 
 @api_router.post("/tryon")
 async def create_tryon(
+    request: Request,
     garment_id: str = Form(...),
     photo: Optional[UploadFile] = File(None),
     user: Optional[dict] = Depends(get_current_user_optional),
 ):
+    ip = _get_client_ip(request)
+    allowed, error_msg, quota_info = await _check_tryon_quota(user, ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail={"message": error_msg, "quota": quota_info},
+        )
+
     g = await db.garments.find_one({"id": garment_id}, {"_id": 0})
     if not g:
         raise HTTPException(status_code=404, detail="Garment not found")
@@ -428,6 +559,7 @@ async def create_tryon(
         garment_image=g.get("image_url"),
         status="processing",
         user_id=user.get("user_id") if user else None,
+        ip_address=ip,
     )
     await db.tryon_sessions.insert_one(doc_to_dict(session))
 
@@ -479,6 +611,37 @@ async def create_tryon(
 
 
 # =====================================================
+# Routes — My Looks (signed-in users)
+# =====================================================
+@api_router.get("/me/tryons")
+async def my_tryons(
+    user: dict = Depends(require_user),
+    limit: int = 50,
+):
+    items = (
+        await db.tryon_sessions.find(
+            {"user_id": user["user_id"]}, {"_id": 0}
+        )
+        .sort("created_at", -1)
+        .to_list(limit)
+    )
+    return {"items": items, "total": len(items)}
+
+
+@api_router.delete("/me/tryons/{tryon_id}")
+async def delete_my_tryon(
+    tryon_id: str,
+    user: dict = Depends(require_user),
+):
+    res = await db.tryon_sessions.delete_one(
+        {"id": tryon_id, "user_id": user["user_id"]}
+    )
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Look not found")
+    return {"ok": True, "id": tryon_id}
+
+
+# =====================================================
 # Routes — Dashboard stats
 # =====================================================
 @api_router.get("/dashboard/stats")
@@ -494,7 +657,6 @@ async def dashboard_stats(
     total_garments = await db.garments.count_documents(garment_q)
     total_tryons = await db.tryon_sessions.count_documents(tryon_q)
     total_users = await db.users.count_documents({})
-    views_week = total_tryons * 4 + 312
 
     top = (
         await db.garments.find(garment_q, {"_id": 0})
@@ -508,15 +670,22 @@ async def dashboard_stats(
         .limit(8)
         .to_list(8)
     )
-    return {
+
+    payload = {
         "total_tryons": total_tryons,
         "total_garments": total_garments,
         "total_users": total_users,
-        "views_week": views_week,
         "top_garments": top,
         "recent_activity": recent,
         "tier": (user or {}).get("tier", "free"),
     }
+
+    if user:
+        _, _, quota = await _check_tryon_quota(user, "")
+        payload["tryons_this_month"] = quota["used"]
+        payload["tryons_quota"] = quota["limit"]  # None == unlimited
+
+    return payload
 
 
 # =====================================================
@@ -580,6 +749,29 @@ async def billing_checkout(
     return {"url": session.url, "session_id": session.session_id}
 
 
+async def _finalize_payment(session_id: str, stripe_customer_id: Optional[str] = None):
+    """Idempotent fulfillment used by both polling and webhook."""
+    txn = await db.payment_transactions.find_one({"session_id": session_id})
+    if not txn or txn.get("payment_status") == "paid":
+        return
+    await db.payment_transactions.update_one(
+        {"session_id": session_id},
+        {
+            "$set": {
+                "status": "complete",
+                "payment_status": "paid",
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+            }
+        },
+    )
+    update_fields = {"tier": txn["package_id"]}
+    if stripe_customer_id:
+        update_fields["stripe_customer_id"] = stripe_customer_id
+    await db.users.update_one(
+        {"user_id": txn["user_id"]}, {"$set": update_fields}
+    )
+
+
 @api_router.get("/billing/status/{session_id}")
 async def billing_status(
     session_id: str,
@@ -598,28 +790,23 @@ async def billing_status(
     webhook_url = f"{host_url.rstrip('/')}/api/webhook/stripe"
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
     try:
-        status = await stripe.get_checkout_status(session_id)
+        status_resp = await stripe.get_checkout_status(session_id)
     except Exception as e:
         logger.error(f"Stripe status error: {e}")
         raise HTTPException(status_code=502, detail="Could not fetch status")
 
-    new_status = status.status
-    new_payment_status = status.payment_status
+    new_status = status_resp.status
+    new_payment_status = status_resp.payment_status
 
-    if txn["payment_status"] != "paid" and new_payment_status == "paid":
-        await db.payment_transactions.update_one(
-            {"session_id": session_id},
-            {
-                "$set": {
-                    "status": new_status,
-                    "payment_status": new_payment_status,
-                    "completed_at": datetime.now(timezone.utc).isoformat(),
-                }
-            },
-        )
-        await db.users.update_one(
-            {"user_id": user["user_id"]}, {"$set": {"tier": txn["package_id"]}}
-        )
+    if new_payment_status == "paid":
+        # Try to grab customer id directly from Stripe for future cancellation handling
+        customer_id = None
+        try:
+            session_obj = stripe_sdk.checkout.Session.retrieve(session_id)
+            customer_id = session_obj.get("customer") if isinstance(session_obj, dict) else getattr(session_obj, "customer", None)
+        except Exception as e:
+            logger.warning(f"Could not retrieve Stripe session for customer id: {e}")
+        await _finalize_payment(session_id, customer_id)
     else:
         await db.payment_transactions.update_one(
             {"session_id": session_id},
@@ -633,49 +820,72 @@ async def billing_status(
         "session_id": session_id,
         "status": new_status,
         "payment_status": new_payment_status,
-        "amount_total": status.amount_total,
-        "currency": status.currency,
+        "amount_total": status_resp.amount_total,
+        "currency": status_resp.currency,
         "package_id": refreshed.get("package_id"),
     }
 
 
 @api_router.post("/webhook/stripe")
 async def stripe_webhook(request: Request):
+    """
+    Verifies the Stripe signature using STRIPE_WEBHOOK_SECRET, then dispatches.
+    Returns 400 on invalid signature so Stripe retries.
+    """
     body = await request.body()
     sig = request.headers.get("Stripe-Signature", "")
-    host_url = str(request.base_url)
-    webhook_url = f"{host_url.rstrip('/')}/api/webhook/stripe"
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
-    try:
-        event = await stripe.handle_webhook(body, sig)
-    except Exception as e:
-        logger.error(f"Stripe webhook error: {e}")
-        return {"received": False, "error": str(e)}
 
-    if event.payment_status == "paid" and event.session_id:
-        txn = await db.payment_transactions.find_one({"session_id": event.session_id})
-        if txn and txn.get("payment_status") != "paid":
-            await db.payment_transactions.update_one(
-                {"session_id": event.session_id},
-                {
-                    "$set": {
-                        "status": "complete",
-                        "payment_status": "paid",
-                        "completed_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                },
+    if not STRIPE_WEBHOOK_SECRET:
+        logger.error(
+            "STRIPE_WEBHOOK_SECRET is not configured — refusing to process webhook"
+        )
+        raise HTTPException(status_code=500, detail="Webhook secret not configured")
+
+    try:
+        event = stripe_sdk.Webhook.construct_event(
+            payload=body,
+            sig_header=sig,
+            secret=STRIPE_WEBHOOK_SECRET,
+        )
+    except stripe_sdk.error.SignatureVerificationError as e:
+        logger.warning(f"Stripe webhook signature verification failed: {e}")
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    except Exception as e:
+        logger.error(f"Stripe webhook parse error: {e}")
+        raise HTTPException(status_code=400, detail="Invalid payload")
+
+    event_type = event.get("type") if isinstance(event, dict) else event.type
+    data_obj = (
+        event.get("data", {}).get("object", {})
+        if isinstance(event, dict)
+        else event.data.object
+    )
+
+    if event_type == "checkout.session.completed":
+        session_id = (
+            data_obj.get("id") if isinstance(data_obj, dict) else getattr(data_obj, "id", None)
+        )
+        customer_id = (
+            data_obj.get("customer") if isinstance(data_obj, dict) else getattr(data_obj, "customer", None)
+        )
+        if session_id:
+            await _finalize_payment(session_id, customer_id)
+
+    elif event_type == "customer.subscription.deleted":
+        customer_id = (
+            data_obj.get("customer") if isinstance(data_obj, dict) else getattr(data_obj, "customer", None)
+        )
+        if customer_id:
+            await db.users.update_one(
+                {"stripe_customer_id": customer_id}, {"$set": {"tier": "free"}}
             )
-            user_id = txn.get("user_id")
-            package_id = txn.get("package_id")
-            if user_id and package_id:
-                await db.users.update_one(
-                    {"user_id": user_id}, {"$set": {"tier": package_id}}
-                )
-    return {"received": True, "event_type": event.event_type}
+            logger.info(f"Downgraded user with stripe_customer_id={customer_id} to free tier")
+
+    return {"received": True, "event_type": event_type}
 
 
 # =====================================================
-# Seed garments
+# Seed garments + Mongo indexes
 # =====================================================
 SEED_GARMENTS = [
     {"name": "Lagos Sunrise Wrap", "category": "african", "style_tag": "Ankara",
@@ -714,7 +924,42 @@ SEED_GARMENTS = [
 
 
 @app.on_event("startup")
-async def seed_db():
+async def on_startup():
+    # Indexes
+    try:
+        await db.users.create_index([("email", ASCENDING)], unique=True, name="email_unique")
+        await db.users.create_index([("stripe_customer_id", ASCENDING)], name="stripe_customer")
+        await db.user_sessions.create_index(
+            [("session_token", ASCENDING)], name="session_token_idx"
+        )
+        await db.user_sessions.create_index(
+            [("expires_at", ASCENDING)], name="expires_at_idx"
+        )
+        await db.tryon_sessions.create_index(
+            [("user_id", ASCENDING)], name="tryon_user"
+        )
+        await db.tryon_sessions.create_index(
+            [("ip_address", ASCENDING), ("created_at", DESCENDING)],
+            name="tryon_ip_time",
+        )
+        await db.tryon_sessions.create_index(
+            [("created_at", DESCENDING)], name="tryon_created"
+        )
+        await db.garments.create_index(
+            [("owner_user_id", ASCENDING)], name="garment_owner"
+        )
+        await db.garments.create_index([("category", ASCENDING)], name="garment_category")
+        await db.garments.create_index([("style_tag", ASCENDING)], name="garment_style")
+        await db.payment_transactions.create_index(
+            [("session_id", ASCENDING)], name="txn_session_id"
+        )
+        await db.payment_transactions.create_index(
+            [("user_id", ASCENDING)], name="txn_user"
+        )
+        logger.info("Mongo indexes ensured.")
+    except Exception as e:
+        logger.warning(f"Index creation error: {e}")
+
     if await db.garments.count_documents({}) == 0:
         docs = [doc_to_dict(Garment(**g)) for g in SEED_GARMENTS]
         if docs:

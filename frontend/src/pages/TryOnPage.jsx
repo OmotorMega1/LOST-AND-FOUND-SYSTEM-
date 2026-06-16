@@ -135,7 +135,16 @@ export default function TryOnPage() {
       setProcessingStep(3);
       setStepIdx(3);
     } catch (e) {
-      toast.error("Try-on failed. Please try again.");
+      if (e?.response?.status === 429) {
+        const detail = e.response.data?.detail;
+        const msg =
+          typeof detail === "string"
+            ? detail
+            : detail?.message || "Try-on limit reached. Upgrade your plan for more.";
+        toast.error(msg);
+      } else {
+        toast.error("Try-on failed. Please try again.");
+      }
       setStepIdx(1);
     }
   };
