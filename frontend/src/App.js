@@ -5,23 +5,51 @@ import LandingPage from "@/pages/LandingPage";
 import TryOnPage from "@/pages/TryOnPage";
 import CatalogPage from "@/pages/CatalogPage";
 import DashboardPage from "@/pages/DashboardPage";
-import AdminWaitlistPage from "@/pages/AdminWaitlistPage";
-import { WaitlistProvider } from "@/lib/waitlist-context";
-import { WaitlistModal } from "@/components/landing/WaitlistModal";
+import LoginPage from "@/pages/LoginPage";
+import PricingPage from "@/pages/PricingPage";
+import BillingSuccessPage from "@/pages/BillingSuccessPage";
+import { AuthProvider } from "@/lib/auth-context";
+import { AuthCallback } from "@/components/auth/AuthCallback";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+
+function AppRouter() {
+  // Process Emergent OAuth session_id BEFORE rendering routes (sync check)
+  if (typeof window !== "undefined" && window.location.hash?.includes("session_id=")) {
+    return <AuthCallback />;
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/catalog" element={<CatalogPage />} />
+      <Route path="/try-on" element={<TryOnPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <DashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/billing/success"
+        element={
+          <ProtectedRoute>
+            <BillingSuccessPage />
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
+  );
+}
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
-        <WaitlistProvider>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/try-on" element={<TryOnPage />} />
-            <Route path="/catalog" element={<CatalogPage />} />
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/admin/waitlist" element={<AdminWaitlistPage />} />
-          </Routes>
-          <WaitlistModal />
+        <AuthProvider>
+          <AppRouter />
           <Toaster
             position="bottom-right"
             theme="light"
@@ -35,7 +63,7 @@ function App() {
               },
             }}
           />
-        </WaitlistProvider>
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );

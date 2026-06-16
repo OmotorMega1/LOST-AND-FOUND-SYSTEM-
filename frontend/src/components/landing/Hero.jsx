@@ -1,5 +1,6 @@
+import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { useWaitlist } from "@/lib/waitlist-context";
+import { loginWithGoogle } from "@/lib/api";
 
 const STATS = [
   { value: "3s", label: "Avg try-on" },
@@ -8,8 +9,6 @@ const STATS = [
 ];
 
 export const Hero = () => {
-  const { openModal } = useWaitlist();
-
   return (
     <section
       id="top"
@@ -24,8 +23,6 @@ export const Hero = () => {
           className="ken-burns absolute inset-0 w-full h-full object-cover object-[60%_center]"
           data-testid="hero-background-image"
         />
-
-        {/* Dark navy gradient — left opaque, right clear */}
         <div
           className="absolute inset-0"
           style={{
@@ -33,16 +30,11 @@ export const Hero = () => {
               "linear-gradient(90deg, #1A1A2E 0%, rgba(26,26,46,0.92) 28%, rgba(26,26,46,0.65) 50%, rgba(26,26,46,0.15) 75%, rgba(26,26,46,0) 100%)",
           }}
         />
-        {/* Mobile darkening overlay for readability */}
         <div className="absolute inset-0 bg-[#1A1A2E]/65 lg:hidden" />
-
-        {/* Subtle pattern on the photo side */}
         <div className="absolute right-0 top-0 bottom-0 w-1/2 pattern-ankara opacity-[0.05] text-[#FAF7F2] pointer-events-none hidden lg:block" />
       </div>
 
-      {/* Content grid */}
       <div className="relative h-full min-h-screen lg:min-h-0 max-w-7xl mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center pt-32 pb-20 lg:pt-28 lg:pb-20">
-        {/* Left: content */}
         <div className="lg:col-span-7 xl:col-span-6 text-[#FAF7F2]">
           <div
             className="inline-flex items-center gap-2 mb-8 hero-fade-up"
@@ -80,8 +72,8 @@ export const Hero = () => {
             className="mt-10 flex flex-col sm:flex-row gap-4 hero-fade-up"
             style={{ animationDelay: "0.5s" }}
           >
-            <button
-              onClick={openModal}
+            <Link
+              to="/try-on"
               className="inline-flex items-center justify-center gap-2 bg-[#C8852A] text-[#1A1A2E] hover:bg-[#FAF7F2] transition-all duration-300 px-8 py-4 text-sm font-medium tracking-wide group"
               data-testid="hero-cta-primary"
             >
@@ -90,20 +82,16 @@ export const Hero = () => {
                 size={16}
                 className="transition-transform group-hover:translate-x-1"
               />
-            </button>
+            </Link>
             <button
-              onClick={() => {
-                const el = document.querySelector("#how-it-works");
-                if (el) el.scrollIntoView({ behavior: "smooth" });
-              }}
+              onClick={loginWithGoogle}
               className="inline-flex items-center justify-center gap-2 border border-[#FAF7F2]/60 text-[#FAF7F2] hover:bg-[#FAF7F2] hover:text-[#1A1A2E] transition-all duration-300 px-8 py-4 text-sm font-medium tracking-wide"
               data-testid="hero-cta-secondary"
             >
-              See how it works
+              Get started free
             </button>
           </div>
 
-          {/* Stats bar */}
           <div
             className="mt-14 flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-[#FAF7F2]/15 pt-8 hero-fade-up"
             style={{ animationDelay: "0.7s" }}
@@ -132,14 +120,12 @@ export const Hero = () => {
           </div>
         </div>
 
-        {/* Right column — intentionally empty on lg+ to let the photo breathe */}
         <div
           className="hidden lg:block lg:col-span-5 xl:col-span-6"
           aria-hidden="true"
         />
       </div>
 
-      {/* Scroll cue */}
       <div
         className="absolute bottom-6 right-8 hidden xl:flex flex-col items-center gap-2 text-[#FAF7F2]/55 hero-fade-up"
         style={{ animationDelay: "0.9s" }}

@@ -1,19 +1,18 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
-import { useWaitlist } from "@/lib/waitlist-context";
 
 const NAV_LINKS = [
   { label: "How it works", href: "#how-it-works" },
   { label: "Fashion modes", href: "#fashion-modes" },
   { label: "For designers", href: "#designers" },
-  { label: "Pricing", href: "#pricing" },
+  { label: "Pricing", href: "/pricing", external: true },
 ];
 
 export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { openModal } = useWaitlist();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -22,13 +21,12 @@ export const Navbar = () => {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const handleClick = (href) => {
+  const handleAnchor = (href) => {
     setMobileOpen(false);
     const el = document.querySelector(href);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  // At top: over dark hero → light text. Scrolled: glass + dark text.
   const linkText = scrolled ? "text-[#1A1A2E]" : "text-[#FAF7F2]";
   const ctaClasses = scrolled
     ? "bg-[#1A1A2E] text-[#FAF7F2] hover:bg-[#C8852A]"
@@ -58,32 +56,44 @@ export const Navbar = () => {
         </a>
 
         <nav className="hidden md:flex items-center gap-10">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              onClick={(e) => {
-                e.preventDefault();
-                handleClick(link.href);
-              }}
-              className={`text-sm font-medium ${linkText} hover:text-[#C8852A] transition-colors duration-200 relative group`}
-              data-testid={`nav-link-${link.href.replace("#", "")}`}
-            >
-              {link.label}
-              <span className="absolute left-0 -bottom-1 h-px w-0 bg-[#C8852A] transition-all duration-300 group-hover:w-full" />
-            </a>
-          ))}
+          {NAV_LINKS.map((link) =>
+            link.external ? (
+              <Link
+                key={link.href}
+                to={link.href}
+                className={`text-sm font-medium ${linkText} hover:text-[#C8852A] transition-colors duration-200 relative group`}
+                data-testid={`nav-link-${link.href.replace(/[^a-z]/gi, "")}`}
+              >
+                {link.label}
+                <span className="absolute left-0 -bottom-1 h-px w-0 bg-[#C8852A] transition-all duration-300 group-hover:w-full" />
+              </Link>
+            ) : (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleAnchor(link.href);
+                }}
+                className={`text-sm font-medium ${linkText} hover:text-[#C8852A] transition-colors duration-200 relative group`}
+                data-testid={`nav-link-${link.href.replace("#", "")}`}
+              >
+                {link.label}
+                <span className="absolute left-0 -bottom-1 h-px w-0 bg-[#C8852A] transition-all duration-300 group-hover:w-full" />
+              </a>
+            )
+          )}
         </nav>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={openModal}
+          <Link
+            to="/try-on"
             className={`hidden md:inline-flex items-center gap-2 ${ctaClasses} transition-colors duration-300 px-6 py-3 text-sm font-medium tracking-wide`}
             data-testid="navbar-try-free-button"
           >
             Try it free
             <span aria-hidden="true">→</span>
-          </button>
+          </Link>
 
           <button
             className={`md:hidden ${mobileBtnColor}`}
@@ -96,37 +106,44 @@ export const Navbar = () => {
         </div>
       </div>
 
-      {/* Mobile menu */}
       {mobileOpen && (
         <div
           className="md:hidden border-t border-[#1A1A2E]/10 bg-[#FAF7F2]"
           data-testid="navbar-mobile-menu"
         >
           <div className="px-6 py-6 flex flex-col gap-4">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleClick(link.href);
-                }}
-                className="text-base font-medium text-[#1A1A2E] hover:text-[#C8852A]"
-                data-testid={`mobile-nav-link-${link.href.replace("#", "")}`}
-              >
-                {link.label}
-              </a>
-            ))}
-            <button
-              onClick={() => {
-                setMobileOpen(false);
-                openModal();
-              }}
-              className="mt-2 bg-[#1A1A2E] text-[#FAF7F2] px-6 py-3 text-sm font-medium"
+            {NAV_LINKS.map((link) =>
+              link.external ? (
+                <Link
+                  key={link.href}
+                  to={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="text-base font-medium text-[#1A1A2E] hover:text-[#C8852A]"
+                >
+                  {link.label}
+                </Link>
+              ) : (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleAnchor(link.href);
+                  }}
+                  className="text-base font-medium text-[#1A1A2E] hover:text-[#C8852A]"
+                >
+                  {link.label}
+                </a>
+              )
+            )}
+            <Link
+              to="/try-on"
+              onClick={() => setMobileOpen(false)}
+              className="mt-2 bg-[#1A1A2E] text-[#FAF7F2] px-6 py-3 text-sm font-medium text-center"
               data-testid="mobile-try-free-button"
             >
               Try it free →
-            </button>
+            </Link>
           </div>
         </div>
       )}

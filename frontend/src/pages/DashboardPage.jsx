@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import axios from "axios";
 import { toast } from "sonner";
 import {
   LayoutDashboard,
@@ -11,13 +10,13 @@ import {
   Eye,
   Sparkles,
   PlusCircle,
+  Crown,
 } from "lucide-react";
 import { SiteNav } from "@/components/shared/SiteNav";
 import { Footer } from "@/components/landing/Footer";
 import { GarmentVisual } from "@/components/shared/GarmentVisual";
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { apiClient } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 
 const SIDEBAR_ITEMS = [
   { key: "overview", label: "Overview", icon: LayoutDashboard },
@@ -27,6 +26,7 @@ const SIDEBAR_ITEMS = [
 ];
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [active, setActive] = useState("overview");
   const [stats, setStats] = useState(null);
   const [garments, setGarments] = useState([]);
@@ -39,8 +39,8 @@ export default function DashboardPage() {
       setLoading(true);
       try {
         const [statsRes, garmentsRes] = await Promise.all([
-          axios.get(`${API}/dashboard/stats`),
-          axios.get(`${API}/garments`),
+          apiClient.get("/dashboard/stats"),
+          apiClient.get("/garments", { params: { mine: true } }),
         ]);
         if (cancelled) return;
         setStats(statsRes.data);
@@ -74,8 +74,30 @@ export default function DashboardPage() {
                 </span>
               </div>
               <h1 className="font-display text-4xl md:text-5xl font-black tracking-tight leading-[1.05]">
-                Welcome back, <span className="italic text-[#C8852A]">designer</span>.
+                Welcome back,{" "}
+                <span className="italic text-[#C8852A]">
+                  {user?.name?.split(" ")[0] || "designer"}
+                </span>
+                .
               </h1>
+              <div className="mt-4 flex items-center gap-3" data-testid="dashboard-tier-badge">
+                <span className="text-[10px] uppercase tracking-[0.2em] text-[#1A1A2E]/55 font-semibold">
+                  Current plan
+                </span>
+                <span className="inline-flex items-center gap-1.5 bg-[#1A1A2E] text-[#C8852A] px-3 py-1 text-[11px] uppercase tracking-[0.18em] font-bold">
+                  <Crown size={11} />
+                  {user?.tier || "free"}
+                </span>
+                {(!user?.tier || user.tier === "free") && (
+                  <Link
+                    to="/pricing"
+                    className="text-[11px] uppercase tracking-[0.18em] text-[#C8852A] font-semibold hover:underline"
+                    data-testid="dashboard-upgrade-link"
+                  >
+                    Upgrade →
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
 
@@ -340,7 +362,7 @@ const UploadGarmentPanel = ({ onCreated }) => {
     }
     setSubmitting(true);
     try {
-      await axios.post(`${API}/garments`, {
+      await apiClient.post("/garments", {
         ...form,
         image_url: form.image_url.trim() || null,
         designer_name: form.designer_name.trim() || "Designer",

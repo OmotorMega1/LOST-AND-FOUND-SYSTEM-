@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Search, ArrowUpRight, Sparkles } from "lucide-react";
 import { PageFrame } from "@/components/shared/PageFrame";
 import { GarmentVisual } from "@/components/shared/GarmentVisual";
+import { apiClient } from "@/lib/api";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -39,7 +40,7 @@ export default function CatalogPage() {
         const params = {};
         if (style !== "all") params.style = style;
         if (debounced) params.search = debounced;
-        const res = await axios.get(`${API}/garments`, { params });
+        const res = await apiClient.get("/garments", { params });
         setItems(res.data.items || []);
       } catch (e) {
         toast.error("Could not load catalog.");
