@@ -3,6 +3,7 @@ import { Hero } from "@/components/landing/Hero";
 import { FashionModes } from "@/components/landing/FashionModes";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { StyleShowcase } from "@/components/landing/StyleShowcase";
+import { HorizontalScrollShowcase } from "@/components/landing/HorizontalScrollShowcase";
 import { CTASection } from "@/components/landing/CTASection";
 import { Footer } from "@/components/landing/Footer";
 
@@ -15,6 +16,7 @@ export default function LandingPage() {
         <FashionModes />
         <HowItWorks />
         <StyleShowcase />
+        <HorizontalScrollShowcase />
         <CTASection />
       </main>
       <Footer />
